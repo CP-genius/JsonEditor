@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JSON Question Editor</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f7f9fb; margin: 0; padding: 20px; }
+    h2 { text-align: center; }
+    input[type="file"], textarea, button, input[type="text"] { margin: 10px 0; padding: 8px; width: 100%; }
+    .card {
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      padding: 15px;
+      margin: 15px 0;
+      transition: 0.2s;
+    }
+    .card:hover { transform: scale(1.01); }
+    img { max-width: 100%; border-radius: 8px; }
+    .options { margin-top: 8px; }
+    .option { background: #eef; border-radius: 6px; padding: 6px; margin: 3px 0; }
+    button {
+      background: #007bff;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      padding: 8px 12px;
+      margin-top: 6px;
+    }
+    button:hover { background: #0056b3; }
+    #popup {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center;
+    }
+    #popupContent {
+      background: white; padding: 20px; border-radius: 10px; width: 90%; max-width: 400px;
+    }
+    #popup textarea { height: 100px; }
+    #controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  </style>
+</head>
+<body>
+  <h2>📘 JSON Question Editor</h2>
+
+  <div id="controls">
+    <input type="file" id="fileInput" accept=".json">
+    <input type="text" id="searchInput" placeholder="🔍 Search question text..." />
+    <button id="downloadBtn" onclick="downloadJSON()" style="background:green;">💾 Download JSON</button>
+  </div>
+
+  <div id="questionsContainer"></div>
+
+  <div id="popup">
+    <div id="popupContent">
+      <h3>Edit Field</h3>
+      <label id="editLabel"></label>
+      <textarea id="editText"></textarea>
+      <button id="saveEdit">Save</button>
+      <button onclick="closePopup()" style="background:#999;">Cancel</button>
+    </div>
+  </div>
+
+  <script>
+    let jsonData = null;
+    let currentItem = null;
+    let currentField = "";
+
+    document.getElementById("fileInput").addEventListener("change", handleFileUpload);
+    document.getElementById("searchInput").addEventListener("input", renderQuestions);
+    document.getElementById("saveEdit").addEventListener("click", saveEdit);
+
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          jsonData = JSON.parse(e.target.result);
+          renderQuestions();
+        } catch (error) {
+          alert("❌ Invalid JSON file!");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function renderQuestions() {
+      const container = document.getElementById("questionsContainer");
+      container.innerHTML = "";
+      if (!jsonData) return;
+
+      const search = document.getElementById("searchInput").value.toLowerCase();
+
+      const waec = jsonData?.all?.Waec || {};
+      for (const subject in waec) {
+        const topics = waec[subject];
+        for (const topic in topics) {
+          topics[topic].forEach((q, idx) => {
+            if (!search || q.question.toLowerCase().includes(search)) {
+              const card = document.createElement("div");
+              card.className = "card";
+              card.innerHTML = `
+                <h4>${q.question}</h4>
+                <img src="${q.imageUrl}" alt="">
+                <div class="options">
+                  ${q.options.map(opt => `<div class="option">${opt}</div>`).join("")}
+                </div>
+                <p><b>Answer:</b> ${q.answer}</p>
+                <p><b>Explanation:</b> ${q.explanation}</p>
+                <button onclick='openEdit(${JSON.stringify([subject, topic, idx])}, "question")'>✏️ Edit Question</button>
+                <button onclick='openEdit(${JSON.stringify([subject, topic, idx])}, "answer")'>✏️ Edit Answer</button>
+                <button onclick='openEdit(${JSON.stringify([subject, topic, idx])}, "explanation")'>✏️ Edit Explanation</button>
+                <button onclick='openEdit(${JSON.stringify([subject, topic, idx])}, "imageUrl")'>🖼️ Edit Image URL</button>
+              `;
+              container.appendChild(card);
+            }
+          });
+        }
+      }
+    }
+
+    function openEdit(path, field) {
+      const [subject, topic, idx] = path;
+      currentItem = jsonData.all.Waec[subject][topic][idx];
+      currentField = field;
+      document.getElementById("editLabel").innerText = `Editing ${field}`;
+      document.getElementById("editText").value = currentItem[field];
+      document.getElementById("popup").style.display = "flex";
+    }
+
+    function saveEdit() {
+      const newValue = document.getElementById("editText").value.trim();
+      if (currentItem && currentField) {
+        currentItem[currentField] = newValue;
+        closePopup();
+        renderQuestions();
+        autoDownloadJSON(); // download updated JSON immediately
+      }
+    }
+
+    function closePopup() {
+      document.getElementById("popup").style.display = "none";
+    }
+
+    // Manual download
+    function downloadJSON() {
+      if (!jsonData) {
+        alert("⚠️ No JSON loaded yet!");
+        return;
+      }
+      const blob = new Blob([JSON.stringify(jsonData, null, 2)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "edited_data.json";
+      link.click();
+    }
+
+    // Auto-download when save is clicked
+    function autoDownloadJSON() {
+      const blob = new Blob([JSON.stringify(jsonData, null, 2)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "autosave.json";
+      link.click();
+    }
+  </script>
+</body>
+</html>
